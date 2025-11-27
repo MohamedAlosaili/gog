@@ -91,7 +91,7 @@ func (r *Registry) InitializeWithFiber(app *fiber.App) error {
 
 	var err error
 	if r.Config().OpenTelemetry.Enabled {
-		r.otelClient, err = otel.NewClient(ctx)
+		r.otelClient, err = otel.NewClient(ctx, otel.WithEnvironment(r.Config().App.Env))
 		if err != nil {
 			return err
 		}
