@@ -1,39 +1,34 @@
 package post
 
 import (
-	"github.com/PROJECT_NAME/internal/config"
+	"encoding/json"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
 	"github.com/PROJECT_NAME/internal/domains/interfaces"
 	"github.com/PROJECT_NAME/internal/domains/model"
 	"github.com/PROJECT_NAME/internal/errors"
-	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
-	"github.com/nayla-finance/go-nayla/logger"
 )
 
-type (
-	handlerDependencies interface {
-		logger.Provider
-		config.ConfigProvider
-		interfaces.PostServiceProvider
-		errors.ErrorProvider
-	}
-
-	Handler struct {
-		d handlerDependencies
-	}
-)
-
-func NewHandler(d handlerDependencies) *Handler {
-	return &Handler{d: d}
+type Handler struct {
+	svc        interfaces.PostService
+	errHandler *errors.Handler
 }
 
-func (h *Handler) RegisterRoutes(r fiber.Router) {
-	// specific middlewares for post domain
-	r.Use(NewSpecificPostMiddleware(h.d).Handle)
+func NewHandler(svc interfaces.PostService, errHandler *errors.Handler) *Handler {
+	return &Handler{svc: svc, errHandler: errHandler}
+}
 
-	r.Post("/posts", h.CreatePost)
-	r.Get("/posts/:id", h.GetPost)
-	// ... other routes go here
+func (h *Handler) RegisterRoutes(r chi.Router) {
+	r.Group(func(r chi.Router) {
+		// specific middlewares for post domain
+		r.Use(NewSpecificPostMiddleware().Handle)
+
+		r.Post("/posts", h.CreatePost)
+		r.Get("/posts/{id}", h.GetPost)
+		// ... other routes go here
+	})
 }
 
 // @Summary		Create a new post
@@ -46,18 +41,25 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 // @Failure		400		{object}	errors.ErrorResponse
 // @Failure		500		{object}	errors.ErrorResponse
 // @Router			/posts [post]
-func (h *Handler) CreatePost(c *fiber.Ctx) error {
+func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	dto := &model.CreatePostDTO{}
 
-	if err := c.BodyParser(dto); err != nil {
-		return h.d.NewError(errors.ErrInternal, err.Error())
+	if err := json.NewDecoder(r.Body).Decode(dto); err != nil {
+		h.errHandler.Handle(w, r, errors.New(errors.ErrInternal, err.Error()))
+		return
 	}
 
 	if err := dto.Validate(); err != nil {
-		return h.d.NewError(errors.ErrBadRequest, err.Error())
+		h.errHandler.Handle(w, r, errors.New(errors.ErrBadRequest, err.Error()))
+		return
 	}
 
-	return h.d.PostService().CreatePost(c.Context(), dto)
+	if err := h.svc.CreatePost(r.Context(), dto); err != nil {
+		h.errHandler.Handle(w, r, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusCreated)
 }
 
 // @Summary		Get a post by ID
@@ -71,13 +73,15 @@ func (h *Handler) CreatePost(c *fiber.Ctx) error {
 // @Failure		404	{object}	errors.ErrorResponse
 // @Failure		500	{object}	errors.ErrorResponse
 // @Router			/posts/{id} [get]
-func (h *Handler) GetPost(c *fiber.Ctx) error {
-	id := c.Params("id")
+func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
 
 	post := &model.Post{}
-	if err := h.d.PostService().GetPostByID(c.Context(), uuid.MustParse(id), post); err != nil {
-		return h.d.NewError(errors.ErrInternal, err.Error())
+	if err := h.svc.GetPostByID(r.Context(), uuid.MustParse(id), post); err != nil {
+		h.errHandler.Handle(w, r, err)
+		return
 	}
 
-	return c.JSON(post)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(post)
 }

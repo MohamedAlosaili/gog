@@ -1,39 +1,30 @@
 package user
 
 import (
-	"github.com/PROJECT_NAME/internal/config"
+	"encoding/json"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
 	"github.com/PROJECT_NAME/internal/domains/interfaces"
 	"github.com/PROJECT_NAME/internal/domains/model"
 	"github.com/PROJECT_NAME/internal/errors"
-	"github.com/gofiber/fiber/v2"
-	"github.com/nayla-finance/go-nayla/logger"
 )
 
-type (
-	handlerDependencies interface {
-		config.ConfigProvider
-		logger.Provider
-		interfaces.UserServiceProvider
-		errors.ErrorProvider
-	}
-
-	Handler struct {
-		d handlerDependencies
-	}
-)
-
-func NewHandler(d handlerDependencies) *Handler {
-	return &Handler{
-		d: d,
-	}
+type Handler struct {
+	svc        interfaces.UserService
+	errHandler *errors.Handler
 }
 
-func (h *Handler) RegisterRoutes(api fiber.Router) {
-	api.Get("/users", h.getUsers)
-	api.Post("/users", h.createUser)
-	api.Get("/users/:id", h.getUser)
-	api.Put("/users/:id", h.updateUser)
-	api.Delete("/users/:id", h.deleteUser)
+func NewHandler(svc interfaces.UserService, errHandler *errors.Handler) *Handler {
+	return &Handler{svc: svc, errHandler: errHandler}
+}
+
+func (h *Handler) RegisterRoutes(r chi.Router) {
+	r.Get("/users", h.getUsers)
+	r.Post("/users", h.createUser)
+	r.Get("/users/{id}", h.getUser)
+	r.Put("/users/{id}", h.updateUser)
+	r.Delete("/users/{id}", h.deleteUser)
 }
 
 // @Summary		Get all users
@@ -44,13 +35,15 @@ func (h *Handler) RegisterRoutes(api fiber.Router) {
 // @Success		200	{array}		model.User
 // @Failure		500	{object}	errors.ErrorResponse
 // @Router			/users [get]
-func (h *Handler) getUsers(c *fiber.Ctx) error {
-	users, err := h.d.UserService().GetUsers(c.Context())
+func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request) {
+	users, err := h.svc.GetUsers(r.Context())
 	if err != nil {
-		return h.d.NewError(errors.ErrInternal, err.Error())
+		h.errHandler.Handle(w, r, errors.New(errors.ErrInternal, err.Error()))
+		return
 	}
 
-	return c.JSON(users)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(users)
 }
 
 // @Summary		Create a new user
@@ -63,21 +56,24 @@ func (h *Handler) getUsers(c *fiber.Ctx) error {
 // @Failure		400		{object}	errors.ErrorResponse
 // @Failure		500		{object}	errors.ErrorResponse
 // @Router			/users [post]
-func (h *Handler) createUser(c *fiber.Ctx) error {
+func (h *Handler) createUser(w http.ResponseWriter, r *http.Request) {
 	dto := &model.CreateUserDTO{}
-	if err := c.BodyParser(dto); err != nil {
-		return h.d.NewError(errors.ErrInternal, err.Error())
+	if err := json.NewDecoder(r.Body).Decode(dto); err != nil {
+		h.errHandler.Handle(w, r, errors.New(errors.ErrInternal, err.Error()))
+		return
 	}
 
 	if err := dto.Validate(); err != nil {
-		return h.d.NewError(errors.ErrBadRequest, err.Error())
+		h.errHandler.Handle(w, r, errors.New(errors.ErrBadRequest, err.Error()))
+		return
 	}
 
-	if err := h.d.UserService().CreateUser(c.Context(), dto); err != nil {
-		return h.d.NewError(errors.ErrInternal, err.Error())
+	if err := h.svc.CreateUser(r.Context(), dto); err != nil {
+		h.errHandler.Handle(w, r, errors.New(errors.ErrInternal, err.Error()))
+		return
 	}
 
-	return c.SendStatus(fiber.StatusCreated)
+	w.WriteHeader(http.StatusCreated)
 }
 
 // @Summary		Get a user by ID
@@ -91,18 +87,21 @@ func (h *Handler) createUser(c *fiber.Ctx) error {
 // @Failure		404	{object}	errors.ErrorResponse
 // @Failure		500	{object}	errors.ErrorResponse
 // @Router			/users/{id} [get]
-func (h *Handler) getUser(c *fiber.Ctx) error {
-	id := c.Params("id")
+func (h *Handler) getUser(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
 	if id == "" {
-		return h.d.NewError(errors.ErrBadRequest, "missing user id")
+		h.errHandler.Handle(w, r, errors.New(errors.ErrBadRequest, "missing user id"))
+		return
 	}
 
 	var user *model.User
-	if err := h.d.UserService().GetUserByID(c.Context(), id, user); err != nil {
-		return h.d.NewError(errors.ErrInternal, err.Error())
+	if err := h.svc.GetUserByID(r.Context(), id, user); err != nil {
+		h.errHandler.Handle(w, r, errors.New(errors.ErrInternal, err.Error()))
+		return
 	}
 
-	return c.JSON(user)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(user)
 }
 
 // @Summary		Update a user
@@ -117,14 +116,14 @@ func (h *Handler) getUser(c *fiber.Ctx) error {
 // @Failure		404		{object}	errors.ErrorResponse
 // @Failure		500		{object}	errors.ErrorResponse
 // @Router			/users/{id} [put]
-func (h *Handler) updateUser(c *fiber.Ctx) error {
+func (h *Handler) updateUser(w http.ResponseWriter, r *http.Request) {
 	// parser body
 
 	// validate
 
 	// ...
 
-	return c.SendStatus(fiber.StatusNoContent)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // @Summary		Delete a user
@@ -138,8 +137,8 @@ func (h *Handler) updateUser(c *fiber.Ctx) error {
 // @Failure		404	{object}	errors.ErrorResponse
 // @Failure		500	{object}	errors.ErrorResponse
 // @Router			/users/{id} [delete]
-func (h *Handler) deleteUser(c *fiber.Ctx) error {
+func (h *Handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 	// delete user
 
-	return c.SendStatus(fiber.StatusNoContent)
+	w.WriteHeader(http.StatusNoContent)
 }

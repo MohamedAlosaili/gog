@@ -22,21 +22,17 @@ type (
 		PostRepository() Repository
 	}
 
-	repositoryDependencies interface {
-		db.DBProvider
-	}
-
 	repo struct {
-		d repositoryDependencies
+		database db.Database
 	}
 )
 
-func NewRepository(d repositoryDependencies) *repo {
-	return &repo{d: d}
+func NewRepository(database db.Database) Repository {
+	return &repo{database: database}
 }
 
 func (r *repo) createPost(ctx context.Context, post *model.Post) error {
-	if _, err := r.d.DB().GetConn().NamedExecContext(ctx, "INSERT INTO posts (id, title, content, author_id) VALUES (:title, :content, :author_id)", post); err != nil {
+	if _, err := r.database.GetConn().NamedExecContext(ctx, "INSERT INTO posts (id, title, content, author_id) VALUES (:id, :title, :content, :author_id)", post); err != nil {
 		return err
 	}
 
@@ -44,14 +40,14 @@ func (r *repo) createPost(ctx context.Context, post *model.Post) error {
 }
 
 func (r *repo) getPostByID(ctx context.Context, id uuid.UUID, p *model.Post) error {
-	return r.d.DB().GetConn().GetContext(ctx, p, "SELECT * FROM posts WHERE id = $1", id)
+	return r.database.GetConn().GetContext(ctx, p, "SELECT * FROM posts WHERE id = $1", id)
 }
 
 func (r *repo) getPostsByUserID(ctx context.Context, userID uuid.UUID, posts *[]model.Post) error {
-	return r.d.DB().GetConn().SelectContext(ctx, posts, "SELECT * FROM posts WHERE author_id = $1", userID)
+	return r.database.GetConn().SelectContext(ctx, posts, "SELECT * FROM posts WHERE author_id = $1", userID)
 }
 
 func (r *repo) deletePostsByUserID(ctx context.Context, userID uuid.UUID) error {
-	_, err := r.d.DB().GetConn().ExecContext(ctx, "DELETE FROM posts WHERE author_id = $1", userID)
+	_, err := r.database.GetConn().ExecContext(ctx, "DELETE FROM posts WHERE author_id = $1", userID)
 	return err
 }

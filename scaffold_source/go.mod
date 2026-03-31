@@ -4,10 +4,8 @@ go 1.25
 
 require (
 	github.com/getsentry/sentry-go v0.39.0
-	github.com/getsentry/sentry-go/fiber v0.39.0
-	github.com/gofiber/contrib/otelfiber v1.0.10
-	github.com/gofiber/contrib/swagger v1.3.0
-	github.com/gofiber/fiber/v2 v2.52.10
+	github.com/getsentry/sentry-go/http v0.39.0
+	github.com/go-chi/chi/v5 v5.2.1
 	github.com/google/uuid v1.6.0
 	github.com/jmoiron/sqlx v1.4.0
 	github.com/lib/pq v1.10.9
@@ -17,8 +15,10 @@ require (
 	github.com/prometheus/client_golang v1.23.2
 	github.com/spf13/cobra v1.10.1
 	github.com/spf13/viper v1.21.0
+	github.com/swaggo/http-swagger v1.3.4
 	github.com/swaggo/swag v1.16.6
-	github.com/valyala/fasthttp v1.68.0
+	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.62.0
+	go.uber.org/fx v1.23.0
 )
 
 require (

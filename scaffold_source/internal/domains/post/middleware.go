@@ -1,33 +1,19 @@
 package post
 
-import (
-	"github.com/PROJECT_NAME/internal/config"
-	"github.com/PROJECT_NAME/internal/errors"
-	"github.com/gofiber/fiber/v2"
-	"github.com/nayla-finance/go-nayla/logger"
-)
+import "net/http"
 
 // specific middlewares for post domain
 
-type (
-	specificPostMiddlewareDependencies interface {
-		config.ConfigProvider
-		logger.Provider
-		errors.ErrorProvider
-	}
+type SpecificPostMiddleware struct{}
 
-	SpecificPostMiddleware struct {
-		d specificPostMiddlewareDependencies
-	}
-)
-
-func NewSpecificPostMiddleware(d specificPostMiddlewareDependencies) *SpecificPostMiddleware {
-	return &SpecificPostMiddleware{d: d}
+func NewSpecificPostMiddleware() *SpecificPostMiddleware {
+	return &SpecificPostMiddleware{}
 }
 
-func (h *SpecificPostMiddleware) Handle(c *fiber.Ctx) error {
+func (m *SpecificPostMiddleware) Handle(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// do something special here ...
 
-	// do something special here ...
-
-	return c.Next()
+		next.ServeHTTP(w, r)
+	})
 }

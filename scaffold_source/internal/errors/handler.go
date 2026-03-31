@@ -1,11 +1,11 @@
 package errors
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 
 	"github.com/getsentry/sentry-go"
-	"github.com/gofiber/fiber/v2"
 	"github.com/nayla-finance/go-nayla/logger"
 )
 
@@ -14,12 +14,8 @@ type (
 		ErrorHandler() *Handler
 	}
 
-	handlerDependencies interface {
-		logger.Provider
-	}
-
 	Handler struct {
-		d handlerDependencies
+		log logger.Logger
 	}
 
 	ErrorResponse struct {
@@ -31,58 +27,55 @@ type (
 	}
 )
 
-func NewErrorHandler(d handlerDependencies) *Handler {
-	return &Handler{
-		d: d,
-	}
+func NewErrorHandler(log logger.Logger) *Handler {
+	return &Handler{log: log}
 }
 
-func (h *Handler) Handle(c *fiber.Ctx, err error) error {
+func (h *Handler) Handle(w http.ResponseWriter, r *http.Request, err error) {
 	go reportError(err)
-
-	return h.errorResponseJSON(c, err)
+	h.errorResponseJSON(w, r, err)
 }
 
-func (h *Handler) errorResponseJSON(c *fiber.Ctx, err error) error {
+func (h *Handler) errorResponseJSON(w http.ResponseWriter, r *http.Request, err error) {
 	er := &ErrorResponse{}
 
-	// If it's already our custom error, use it
 	if appErr, ok := err.(*AppError); ok {
 		er.ErrorCode = appErr.Code
 		er.Message = appErr.Message
 	} else {
-		// Default to internal server error
 		er.ErrorCode = ErrInternal
 		er.Message = err.Error()
 	}
 
-	er.Path = c.Path()
+	er.Path = r.URL.Path
 	er.Timestamp = time.Now().Format(time.RFC3339)
 	er.StatusCode = er.HttpStatus()
 
-	h.d.Logger().Errorw(c.UserContext(), "🔥🔥🔥 Error ",
-		"path", c.Path(),
-		"request_id", c.Locals("RequestID"),
+	h.log.Errorw(r.Context(), "🔥🔥🔥 Error ",
+		"path", r.URL.Path,
+		"request_id", r.Header.Get("X-Request-ID"),
 		"status_code", er.StatusCode,
 		"error", err.Error(),
 	)
 
-	return c.Status(er.StatusCode).JSON(er)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(er.StatusCode)
+	json.NewEncoder(w).Encode(er)
 }
 
 // Map error codes to HTTP status codes
 func (e *ErrorResponse) HttpStatus() int {
 	switch e.ErrorCode {
 	case ErrUnauthorized:
-		return fiber.StatusUnauthorized
+		return http.StatusUnauthorized
 	case ErrForbidden:
-		return fiber.StatusForbidden
+		return http.StatusForbidden
 	case ErrBadRequest, ErrAccountAlreadyExists, ErrDuplicateEntry, ErrInvalidInput, ErrMissingField:
-		return fiber.StatusBadRequest
+		return http.StatusBadRequest
 	case ErrResourceNotFound:
-		return fiber.StatusNotFound
+		return http.StatusNotFound
 	default:
-		return fiber.StatusInternalServerError
+		return http.StatusInternalServerError
 	}
 }
 

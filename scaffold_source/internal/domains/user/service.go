@@ -11,20 +11,12 @@ import (
 
 var _ interfaces.UserService = new(svc)
 
-type (
-	serviceDependencies interface {
-		RepositoryProvider
-	}
+type svc struct {
+	repo Repository
+}
 
-	svc struct {
-		d serviceDependencies
-	}
-)
-
-func NewService(d serviceDependencies) *svc {
-	return &svc{
-		d: d,
-	}
+func NewService(repo Repository) interfaces.UserService {
+	return &svc{repo: repo}
 }
 
 func (s *svc) CreateUser(ctx context.Context, dto *model.CreateUserDTO) error {
@@ -38,13 +30,13 @@ func (s *svc) CreateUser(ctx context.Context, dto *model.CreateUserDTO) error {
 		UpdatedAt: time.Now().UTC(),
 	}
 
-	return s.d.UserRepository().createUser(ctx, u)
+	return s.repo.createUser(ctx, u)
 }
 
 func (s *svc) GetUsers(ctx context.Context) ([]model.User, error) {
 	users := []model.User{}
 
-	if err := s.d.UserRepository().getUsers(ctx, &users); err != nil {
+	if err := s.repo.getUsers(ctx, &users); err != nil {
 		return nil, err
 	}
 
@@ -52,13 +44,13 @@ func (s *svc) GetUsers(ctx context.Context) ([]model.User, error) {
 }
 
 func (s *svc) GetUserByID(ctx context.Context, id string, user *model.User) error {
-	return s.d.UserRepository().getUserByID(ctx, id, user)
+	return s.repo.getUserByID(ctx, id, user)
 }
 
 func (s *svc) UpdateUser(ctx context.Context, id string, dto *model.UpdateUserDTO) error {
 	u := &model.User{}
 
-	if err := s.d.UserRepository().getUserByID(ctx, id, u); err != nil {
+	if err := s.repo.getUserByID(ctx, id, u); err != nil {
 		return err
 	}
 
@@ -76,9 +68,9 @@ func (s *svc) UpdateUser(ctx context.Context, id string, dto *model.UpdateUserDT
 
 	u.UpdatedAt = time.Now().UTC()
 
-	return s.d.UserRepository().updateUser(ctx, u)
+	return s.repo.updateUser(ctx, u)
 }
 
 func (s *svc) DeleteUser(ctx context.Context, id string) error {
-	return s.d.UserRepository().deleteUser(ctx, &model.User{ID: uuid.Must(uuid.Parse(id))})
+	return s.repo.deleteUser(ctx, &model.User{ID: uuid.Must(uuid.Parse(id))})
 }

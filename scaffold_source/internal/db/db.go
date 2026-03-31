@@ -7,6 +7,7 @@ import (
 	"github.com/PROJECT_NAME/internal/config"
 	"github.com/jmoiron/sqlx"
 	"github.com/nayla-finance/go-nayla/logger"
+	"go.uber.org/fx"
 )
 
 var _ Database = new(db)
@@ -23,31 +24,35 @@ type (
 		DB() Database
 	}
 
-	dbDependencies interface {
-		config.ConfigProvider
-		logger.Provider
-	}
-
 	db struct {
 		conn *sqlx.DB
 	}
 )
 
-func Connect(d dbDependencies) (*db, error) {
-	dsn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%d sslmode=%s timezone=%s", d.Config().Database.Host, d.Config().Database.Username, d.Config().Database.Password, d.Config().Database.Name, d.Config().Database.Port, d.Config().Database.SSLMode, d.Config().Database.Timezone)
+func Connect(cfg *config.Config, log logger.Logger, lc fx.Lifecycle) (Database, error) {
+	dsn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%d sslmode=%s timezone=%s", cfg.Database.Host, cfg.Database.Username, cfg.Database.Password, cfg.Database.Name, cfg.Database.Port, cfg.Database.SSLMode, cfg.Database.Timezone)
 
 	ctx := context.Background()
 
-	d.Logger().Debugw(ctx, "🔄 Connecting to database", "name", d.Config().Database.Name, "user", d.Config().Database.Username)
+	log.Debugw(ctx, "🔄 Connecting to database", "name", cfg.Database.Name, "user", cfg.Database.Username)
 	conn, err := sqlx.Connect("postgres", dsn)
 	if err != nil {
-		d.Logger().Errorw(ctx, "❌ Failed to connect to database", "error", err)
+		log.Errorw(ctx, "❌ Failed to connect to database", "error", err)
 		return nil, err
 	}
 
-	d.Logger().Infow(ctx, "✅ Successfully connected to database")
+	log.Infow(ctx, "✅ Successfully connected to database")
 
-	return &db{conn}, nil
+	database := &db{conn}
+
+	lc.Append(fx.Hook{
+		OnStop: func(ctx context.Context) error {
+			log.Infow(ctx, "🔌 Closing database connection")
+			return database.Close()
+		},
+	})
+
+	return database, nil
 }
 
 func (c *db) Ping() error {
